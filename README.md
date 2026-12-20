@@ -27,17 +27,29 @@ Der erste Admin muss manuell über die Datenbank (DB) gesetzt werden. Anschließ
 
 - **Lokale Entwicklung (SQLite Datei):** `TURSO_DATABASE_URL=file:local.db`
 - **Remote Turso DB:** `TURSO_DATABASE_URL=libsql://<db-name>.turso.io` & `TURSO_AUTH_TOKEN=<token>`
-- **Schema-Änderungen erzeugen:** `pnpm db:generate` (SQL-Migrationen in `drizzle/`)
+- **Schema-Änderungen erzeugen:** `pnpm db:generate` (SQL-Migrationen in `drizzle/` + Kopie nach `migrations/` für Alchemy)
 - **Lokal anwenden:** `pnpm db:push`
-- **Alchemy Plan / Deploy (Turso DB, Migrationen, Vercel Env Vars & Domains):**
+- **Automatischer Production-Deploy (GitHub Actions):**
+  Bei jedem Push nach `master` führt `.github/workflows/deploy.yml` automatisch Lint, Typecheck, Tests, `alchemy deploy --stage prod` (inkl. Turso-Migrationen) und danach den Vercel-Production-Deploy aus. Auto-Deploy für `master` ist in `vercel.json` deaktiviert, damit Migrationen immer vor dem neuen App-Code laufen.
+  Der Alchemy-State liegt verschlüsselt im Cloudflare State Store (`@alchemy.run/cloudflare/StateStore`, Worker + Durable Object, keine D1-DB).
 
-  Tokens (`TURSO_API_TOKEN`, `VERCEL_TOKEN`) liegen im Bitwarden-Vault im Ordner `dev` (Eintrag: `Mannschaftskasse (Alchemy)`).
+  Benötigte GitHub Actions Secrets:
+  - `TURSO_API_TOKEN`
+  - `VERCEL_TOKEN`
+  - `VERCEL_ORG_ID`
+  - `VERCEL_PROJECT_ID`
+  - `CLOUDFLARE_API_TOKEN`
+  - `CLOUDFLARE_ACCOUNT_ID`
+
+  Tokens liegen im Bitwarden-Vault im Ordner `dev` (Eintrag: `Mannschaftskasse (Alchemy)`).
+
+- **Einmaliges Setup / lokales Alchemy Plan & Deploy:**
 
   ```bash
-  pnpm exec alchemy login
-  export VERCEL_TOKEN=<token>
-  pnpm exec alchemy plan --stage prod
-  pnpm exec alchemy deploy --stage prod
+  pnpm exec alchemy state bootstrap
+  pnpm exec alchemy state migrate --backend local
+  pnpm exec alchemy plan --stage prod --env-file /dev/null
+  pnpm exec alchemy deploy --stage prod --env-file /dev/null
   ```
 - **Daten aus alter Postgres-DB migrieren:** `pnpm db:migrate-from-postgres`
 - **Seed-Daten einfügen:** `pnpm db:seed`

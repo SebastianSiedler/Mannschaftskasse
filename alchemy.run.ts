@@ -1,3 +1,4 @@
+import * as CloudflareState from '@alchemy.run/cloudflare/StateStore';
 import * as Turso from '@alchemy.run/turso';
 import * as Alchemy from 'alchemy';
 import * as Config from 'effect/Config';
@@ -10,7 +11,11 @@ export default Alchemy.Stack(
   'mannschaftskasse',
   {
     providers: Layer.mergeAll(Turso.providers(), Vercel.providers()),
-    state: Alchemy.localState(),
+    state: CloudflareState.state(
+      process.env.CLOUDFLARE_ACCOUNT_ID
+        ? { accountId: process.env.CLOUDFLARE_ACCOUNT_ID }
+        : {},
+    ),
   },
   Effect.gen(function* () {
     const stage = yield* Alchemy.Stage;

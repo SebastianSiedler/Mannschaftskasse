@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "tanstack-start",
   "buildCommand": "pnpm run lint && pnpm run typecheck && pnpm run build",
+  "git": {
+    "deploymentEnabled": {
+      "master": false
+    }
+  },
   "crons": [
     {
       "path": "/api/cron/update-matches",

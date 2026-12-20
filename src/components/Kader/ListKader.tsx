@@ -6,7 +6,7 @@ import ListItemButton from '@mui/material/ListItemButton';
 import Skeleton from '@mui/material/Skeleton';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { Spieler } from '@/lib/db';
+import type { Spieler } from '@/lib/db/schema';
 import { spielerListQueryOptions } from '@/server/functions/spieler';
 import EditPlayer from './EditPlayer';
 

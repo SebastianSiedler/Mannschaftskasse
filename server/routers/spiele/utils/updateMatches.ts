@@ -1,197 +1,256 @@
 import { isDeepStrictEqual } from 'node:util';
-import { bfvApi, type Schemas } from 'bfv-api';
 import { eq } from 'drizzle-orm';
-import { serverEnv } from '@/env/server';
-import { db, type Spiel, saisons, spiele, teams } from '@/lib/db';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Schedule from 'effect/Schedule';
+import { type Spiel, saisons, spiele, teams } from '@/lib/db/schema';
+import {
+  BfvApi,
+  type BfvMatch,
+  type BfvMatchesData,
+} from '@/server/effect/bfv';
+import { AppConfig } from '@/server/effect/config';
+import { DatabaseService } from '@/server/effect/db';
+import { NotFoundError } from '@/server/effect/errors';
+import { runAppEffect } from '@/server/effect/runtime';
 import { getOpponentTeam, getParsedDate, parse_result } from '.';
 
-type BfvMatch = Schemas['Match'];
-type BfvMatchesData = Awaited<ReturnType<typeof bfvApi.listMatches>>['data'];
-
 const BFV_SYNC_COOLDOWN_MS = 15 * 60 * 1000;
+
+const fetchMatchesWithRetry = (teamPermanentId: string) =>
+  Effect.gen(function* () {
+    const bfv = yield* BfvApi;
+    return yield* bfv.listMatches(teamPermanentId).pipe(
+      Effect.timeout(Duration.seconds(15)),
+      Effect.retry({
+        schedule: Schedule.exponential(Duration.millis(250)),
+        times: 2,
+      }),
+    );
+  });
+
+export const syncMatchesWithBfvEffect = (options?: {
+  force?: boolean;
+  bypassCooldown?: boolean;
+}) =>
+  Effect.gen(function* () {
+    const database = yield* DatabaseService;
+    const config = yield* AppConfig;
+
+    const saison = yield* database.query('saisons.findLatest', (db) =>
+      db.query.saisons.findFirst({
+        where: eq(saisons.latest, true),
+      }),
+    );
+
+    if (!saison) {
+      yield* updateMatchesEffect();
+      return 'first RQ' as const;
+    }
+
+    const rawBfvData = (saison.bfvData ?? {}) as Record<string, unknown>;
+    const { _lastCheckedAt, ...previousBfvData } = rawBfvData;
+
+    if (
+      !options?.force &&
+      !options?.bypassCooldown &&
+      typeof _lastCheckedAt === 'number' &&
+      Date.now() - _lastCheckedAt < BFV_SYNC_COOLDOWN_MS
+    ) {
+      return 'Nothing to update' as const;
+    }
+
+    const { data } = yield* fetchMatchesWithRetry(config.bfvPermanentTeamId);
+
+    if (!isDeepStrictEqual(previousBfvData, data) || options?.force) {
+      yield* updateMatchesEffect(data);
+      return 'data changed' as const;
+    }
+
+    yield* database.query('saisons.touchLastChecked', (db) =>
+      db
+        .update(saisons)
+        .set({
+          bfvData: {
+            ...data,
+            _lastCheckedAt: Date.now(),
+          },
+        })
+        .where(eq(saisons.id, saison.id)),
+    );
+
+    return 'Nothing to update' as const;
+  }).pipe(Effect.withSpan('bfv.syncMatches'));
+
+export const updateMatchesEffect = (prefetchedData?: BfvMatchesData) =>
+  Effect.gen(function* () {
+    const database = yield* DatabaseService;
+    const config = yield* AppConfig;
+    const permanentTeamId = config.bfvPermanentTeamId;
+
+    const data =
+      prefetchedData ?? (yield* fetchMatchesWithRetry(permanentTeamId)).data;
+
+    const bfvDataWithTimestamp: Record<string, unknown> = {
+      ...data,
+      _lastCheckedAt: Date.now(),
+    };
+
+    let saison = yield* database.query('saisons.findByCompoundId', (db) =>
+      db.query.saisons.findFirst({
+        where: eq(saisons.bfvCompoundID, data.team.compoundId),
+      }),
+    );
+
+    if (!saison) {
+      yield* database.query('saisons.clearLatest', (db) =>
+        db
+          .update(saisons)
+          .set({ latest: false })
+          .where(eq(saisons.latest, true)),
+      );
+
+      const [createdSaison] = yield* database.query('saisons.create', (db) =>
+        db
+          .insert(saisons)
+          .values({
+            name: data.team.seasonId,
+            bfvCompoundID: data.team.compoundId,
+            latest: true,
+            bfvData: bfvDataWithTimestamp,
+          })
+          .returning(),
+      );
+
+      saison = createdSaison;
+    }
+
+    const matches = yield* Effect.forEach(
+      data.matches,
+      (match) =>
+        upsertMatchEffect({
+          bfvMatch: match,
+          saisonId: saison.id,
+          permanentTeamId,
+        }),
+      { concurrency: 5 },
+    );
+
+    const currentMatch = matches
+      .filter((match): match is Spiel => !!match)
+      .find((match) => match.bfvMatchId === data.actualMatchId);
+
+    if (!currentMatch) {
+      return yield* new NotFoundError({
+        resource: 'Spiel',
+        message: "Couldn't find a game for bfvActualMatchId",
+      });
+    }
+
+    const [updatedSaison] = yield* database.query('saisons.setCurrent', (db) =>
+      db
+        .update(saisons)
+        .set({
+          currentSpielId: currentMatch.id,
+          bfvData: bfvDataWithTimestamp,
+        })
+        .where(eq(saisons.id, saison.id))
+        .returning(),
+    );
+
+    return updatedSaison;
+  }).pipe(Effect.withSpan('bfv.updateMatches'));
+
+interface UpsertMatchOpts {
+  bfvMatch: BfvMatch;
+  saisonId: string;
+  permanentTeamId: string;
+}
+
+const upsertMatchEffect = (opts: UpsertMatchOpts) =>
+  Effect.gen(function* () {
+    const { bfvMatch, saisonId, permanentTeamId } = opts;
+
+    if (bfvMatch.kickoffDate === null || bfvMatch.kickoffTime === null) {
+      return undefined;
+    }
+
+    const parsed_result = parse_result(bfvMatch, permanentTeamId);
+    const opponent_team = getOpponentTeam(bfvMatch, permanentTeamId);
+
+    if (opponent_team === null) return undefined;
+
+    const database = yield* DatabaseService;
+
+    const match = yield* database.query('spiele.findByBfvMatchId', (db) =>
+      db.query.spiele.findFirst({
+        where: eq(spiele.bfvMatchId, bfvMatch.matchId),
+      }),
+    );
+
+    const kickoffDate = getParsedDate(
+      bfvMatch.kickoffDate,
+      bfvMatch.kickoffTime,
+    );
+
+    if (!match) {
+      const [opponent] = yield* database.query('teams.upsert', (db) =>
+        db
+          .insert(teams)
+          .values({
+            bfvTeamPermanentId: opponent_team.teamPermanentId,
+            bfvClubId: opponent_team.clubId,
+            name: opponent_team.teamName,
+          })
+          .onConflictDoUpdate({
+            target: teams.bfvTeamPermanentId,
+            set: {
+              bfvClubId: opponent_team.clubId,
+              name: opponent_team.teamName,
+            },
+          })
+          .returning(),
+      );
+
+      const [created] = yield* database.query('spiele.create', (db) =>
+        db
+          .insert(spiele)
+          .values({
+            saisonId,
+            bfvMatchId: bfvMatch.matchId,
+            kickoffDate,
+            result: parsed_result.result,
+            resultType: parsed_result.type,
+            opponentTeamId: opponent.id,
+          })
+          .returning(),
+      );
+
+      return created;
+    }
+
+    const [updated] = yield* database.query('spiele.update', (db) =>
+      db
+        .update(spiele)
+        .set({
+          kickoffDate,
+          result: parsed_result.result,
+          resultType: parsed_result.type,
+        })
+        .where(eq(spiele.id, match.id))
+        .returning(),
+    );
+
+    return updated;
+  });
 
 export async function syncMatchesWithBfv(options?: {
   force?: boolean;
   bypassCooldown?: boolean;
 }) {
-  const saison = await db.query.saisons.findFirst({
-    where: eq(saisons.latest, true),
-  });
-
-  if (!saison) {
-    await updateMatches();
-    return 'first RQ' as const;
-  }
-
-  const rawBfvData = (saison.bfvData ?? {}) as Record<string, any>;
-  const { _lastCheckedAt, ...previousBfvData } = rawBfvData;
-
-  if (
-    !options?.force &&
-    !options?.bypassCooldown &&
-    typeof _lastCheckedAt === 'number' &&
-    Date.now() - _lastCheckedAt < BFV_SYNC_COOLDOWN_MS
-  ) {
-    return 'Nothing to update' as const;
-  }
-
-  const { BFV_PERMANENT_TEAM_ID } = serverEnv;
-
-  const { data } = await bfvApi.listMatches({
-    params: { teamPermanentId: BFV_PERMANENT_TEAM_ID },
-  });
-
-  if (!isDeepStrictEqual(previousBfvData, data) || options?.force) {
-    await updateMatches(data);
-    return 'data changed' as const;
-  }
-
-  await db
-    .update(saisons)
-    .set({
-      bfvData: {
-        ...data,
-        _lastCheckedAt: Date.now(),
-      },
-    })
-    .where(eq(saisons.id, saison.id));
-
-  return 'Nothing to update' as const;
+  return runAppEffect(syncMatchesWithBfvEffect(options));
 }
 
-export const updateMatches = async (prefetchedData?: BfvMatchesData) => {
-  const { BFV_PERMANENT_TEAM_ID } = serverEnv;
-
-  const data =
-    prefetchedData ??
-    (
-      await bfvApi.listMatches({
-        params: { teamPermanentId: BFV_PERMANENT_TEAM_ID },
-      })
-    ).data;
-
-  const bfvDataWithTimestamp = {
-    ...data,
-    _lastCheckedAt: Date.now(),
-  };
-
-  let saison = await db.query.saisons.findFirst({
-    where: eq(saisons.bfvCompoundID, data.team.compoundId),
-  });
-
-  if (!saison) {
-    await db
-      .update(saisons)
-      .set({ latest: false })
-      .where(eq(saisons.latest, true));
-
-    const [createdSaison] = await db
-      .insert(saisons)
-      .values({
-        name: data.team.seasonId,
-        bfvCompoundID: data.team.compoundId,
-        latest: true,
-        bfvData: bfvDataWithTimestamp,
-      })
-      .returning();
-
-    saison = createdSaison;
-  }
-
-  const matches = await Promise.all(
-    data.matches.map(
-      async (match) =>
-        await upsertMatch({ bfvMatch: match, saisonId: saison!.id }),
-    ),
-  );
-
-  const currentMatch = matches
-    .filter((match): match is Spiel => !!match) // remove nulls
-    .find((match) => match.bfvMatchId === data.actualMatchId);
-
-  if (!currentMatch) {
-    throw new Error("Couldn't find a game for bfvActualMatchId");
-  }
-
-  const [updated_saison] = await db
-    .update(saisons)
-    .set({
-      currentSpielId: currentMatch.id,
-      bfvData: bfvDataWithTimestamp,
-    })
-    .where(eq(saisons.id, saison.id))
-    .returning();
-
-  return updated_saison;
-};
-
-interface UpsertMatchopts {
-  bfvMatch: BfvMatch;
-  saisonId: string;
+export async function updateMatches(prefetchedData?: BfvMatchesData) {
+  return runAppEffect(updateMatchesEffect(prefetchedData));
 }
-
-const upsertMatch = async (opts: UpsertMatchopts) => {
-  const { bfvMatch, saisonId } = opts;
-
-  /**
-   * If the kickoffDate or kickoffTime is null, the game is not scheduled yet
-   */
-  if (bfvMatch.kickoffDate === null || bfvMatch.kickoffTime === null) {
-    return;
-  }
-
-  const parsed_result = parse_result(bfvMatch);
-  const opponent_team = getOpponentTeam(bfvMatch);
-
-  if (opponent_team === null) return;
-
-  const match = await db.query.spiele.findFirst({
-    where: eq(spiele.bfvMatchId, bfvMatch.matchId),
-  });
-
-  /* Create new Game in DB */
-  if (!match) {
-    const [opponent] = await db
-      .insert(teams)
-      .values({
-        bfvTeamPermanentId: opponent_team.teamPermanentId,
-        bfvClubId: opponent_team.clubId,
-        name: opponent_team.teamName,
-      })
-      .onConflictDoUpdate({
-        target: teams.bfvTeamPermanentId,
-        set: {
-          bfvClubId: opponent_team.clubId,
-          name: opponent_team.teamName,
-        },
-      })
-      .returning();
-
-    const [created] = await db
-      .insert(spiele)
-      .values({
-        saisonId: saisonId,
-        bfvMatchId: bfvMatch.matchId,
-        kickoffDate: getParsedDate(bfvMatch.kickoffDate, bfvMatch.kickoffTime),
-        result: parsed_result.result,
-        resultType: parsed_result.type,
-        opponentTeamId: opponent.id,
-      })
-      .returning();
-
-    return created;
-  }
-
-  /* Update existing Game */
-  const [updated] = await db
-    .update(spiele)
-    .set({
-      kickoffDate: getParsedDate(bfvMatch.kickoffDate, bfvMatch.kickoffTime),
-      result: parsed_result.result,
-      resultType: parsed_result.type,
-    })
-    .where(eq(spiele.id, match.id))
-    .returning();
-
-  return updated;
-};

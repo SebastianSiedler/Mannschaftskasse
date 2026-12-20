@@ -1,20 +1,18 @@
-import type { bfvSchemas } from 'bfv-api';
-import { serverEnv } from '@/env/server';
-import { Result } from '@/lib/db';
+import { Result } from '@/lib/db/schema';
+import type { BfvMatch } from '@/server/effect/bfv';
 
-type BfvMatch = (typeof bfvSchemas.Match)['_output'];
-
-const isHomeTeam = (match: BfvMatch) => {
-  const BFV_PERMANENT_TEAM_ID = serverEnv.BFV_PERMANENT_TEAM_ID;
-  return BFV_PERMANENT_TEAM_ID === match.homeTeamPermanentId;
-};
+const isHomeTeam = (match: BfvMatch, permanentTeamId: string) =>
+  permanentTeamId === match.homeTeamPermanentId;
 
 interface ParsedResult {
   type: Result;
   result: string | null;
 }
 
-export const parse_result = (match: BfvMatch): ParsedResult => {
+export const parse_result = (
+  match: BfvMatch,
+  permanentTeamId: string,
+): ParsedResult => {
   const { result } = match;
   if (result === 'n.an.') {
     return {
@@ -35,10 +33,11 @@ export const parse_result = (match: BfvMatch): ParsedResult => {
     .split(' ')[0]
     .split(':')
     .map((x) => {
-      if (Number.isNaN(Number(x))) {
-        throw 'Invalid score given';
+      const parsed = Number(x);
+      if (Number.isNaN(parsed)) {
+        throw new Error(`Invalid score given: ${result}`);
       }
-      return Number(x);
+      return parsed;
     });
 
   if (heim_score === guest_score) {
@@ -48,22 +47,22 @@ export const parse_result = (match: BfvMatch): ParsedResult => {
     };
   }
 
-  if (isHomeTeam(match) && heim_score > guest_score) {
+  if (isHomeTeam(match, permanentTeamId) && heim_score > guest_score) {
     return {
       type: Result.GEWONNEN,
       result,
-    };
-  } else if (!isHomeTeam(match) && heim_score < guest_score) {
-    return {
-      type: Result.GEWONNEN,
-      result,
-    };
-  } else {
-    return {
-      result,
-      type: Result.VERLOREN,
     };
   }
+  if (!isHomeTeam(match, permanentTeamId) && heim_score < guest_score) {
+    return {
+      type: Result.GEWONNEN,
+      result,
+    };
+  }
+  return {
+    result,
+    type: Result.VERLOREN,
+  };
 };
 
 interface OpponentTeam {
@@ -76,22 +75,24 @@ interface OpponentTeam {
  * Man ist ja nicht immer Heimmannschaft.
  * Daher wird geschaut, wer Heimmannschaft ist und dann der Gegner zurückgegeben.
  */
-export const getOpponentTeam = (match: BfvMatch): OpponentTeam | null => {
+export const getOpponentTeam = (
+  match: BfvMatch,
+  permanentTeamId: string,
+): OpponentTeam | null => {
   if (match.guestClubId === null || match.homeClubId === null) return null;
 
-  if (isHomeTeam(match)) {
+  if (isHomeTeam(match, permanentTeamId)) {
     return {
       teamPermanentId: match.guestTeamPermanentId,
       teamName: match.guestTeamName,
       clubId: match.guestClubId,
     };
-  } else {
-    return {
-      teamPermanentId: match.homeTeamPermanentId,
-      teamName: match.homeTeamName,
-      clubId: match.homeClubId,
-    };
   }
+  return {
+    teamPermanentId: match.homeTeamPermanentId,
+    teamName: match.homeTeamName,
+    clubId: match.homeClubId,
+  };
 };
 
 export const getParsedDate = (date: string, time: string) => {

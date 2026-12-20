@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -11,12 +11,15 @@
       "!!**/dist",
       "!!**/.output",
       "!!**/drizzle",
+      "!!**/migrations",
       "!!**/public",
       "!!**/src/routeTree.gen.ts",
+      "!!**/env/varlock.d.ts",
       "!!**/src/components/Stats/Arial-normal.ts",
       "!!**/pnpm-lock.yaml",
       "!!**/vercel.json",
-      "!!**/.vercel"
+      "!!**/.vercel",
+      "!!**/.alchemy"
     ]
   },
   "formatter": {

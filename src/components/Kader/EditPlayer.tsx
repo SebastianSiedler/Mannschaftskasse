@@ -9,7 +9,7 @@ import TextField from '@mui/material/TextField';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import type { Spieler } from '@/lib/db';
+import type { Spieler } from '@/lib/db/schema';
 import { upsertSpielerFn } from '@/server/functions/spieler';
 
 interface Props {

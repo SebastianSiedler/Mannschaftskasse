@@ -1,11 +1,15 @@
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import { describe, expect, it } from 'vitest';
+import { updateEinsatzSchema } from '@/lib/schemas/einsatz';
 import {
   getCardLimits,
   getRedCardDisplay,
   getYellowCardDisplay,
   resolveMatchCardsDisplay,
 } from './cardRules';
-import { updateEinsatzSchema } from './einsatz';
+
+const decodeUpdateEinsatz = Schema.decodeUnknownOption(updateEinsatzSchema);
 
 describe('cardRules', () => {
   describe('getCardLimits', () => {
@@ -111,48 +115,52 @@ describe('cardRules', () => {
 
   describe('updateEinsatzSchema validation', () => {
     it('accepts valid card numbers', () => {
-      const parsed = updateEinsatzSchema.safeParse({
+      const parsed = decodeUpdateEinsatz({
         spielId: 's1',
         spielerId: 'p1',
         gelbeKarte: 2,
         roteKarte: 1,
       });
-      expect(parsed.success).toBe(true);
+      expect(Option.isSome(parsed)).toBe(true);
     });
 
     it('rejects more than 2 yellow cards', () => {
-      const parsed = updateEinsatzSchema.safeParse({
+      const parsed = decodeUpdateEinsatz({
         spielId: 's1',
         spielerId: 'p1',
         gelbeKarte: 3,
       });
-      expect(parsed.success).toBe(false);
+      expect(Option.isSome(parsed)).toBe(false);
     });
 
     it('rejects more than 1 red card', () => {
-      const parsed = updateEinsatzSchema.safeParse({
+      const parsed = decodeUpdateEinsatz({
         spielId: 's1',
         spielerId: 'p1',
         roteKarte: 2,
       });
-      expect(parsed.success).toBe(false);
+      expect(Option.isSome(parsed)).toBe(false);
     });
 
     it('rejects negative cards', () => {
       expect(
-        updateEinsatzSchema.safeParse({
-          spielId: 's1',
-          spielerId: 'p1',
-          gelbeKarte: -1,
-        }).success,
+        Option.isSome(
+          decodeUpdateEinsatz({
+            spielId: 's1',
+            spielerId: 'p1',
+            gelbeKarte: -1,
+          }),
+        ),
       ).toBe(false);
 
       expect(
-        updateEinsatzSchema.safeParse({
-          spielId: 's1',
-          spielerId: 'p1',
-          roteKarte: -1,
-        }).success,
+        Option.isSome(
+          decodeUpdateEinsatz({
+            spielId: 's1',
+            spielerId: 'p1',
+            roteKarte: -1,
+          }),
+        ),
       ).toBe(false);
     });
   });

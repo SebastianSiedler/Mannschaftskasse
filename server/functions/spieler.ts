@@ -1,79 +1,109 @@
 import { queryOptions } from '@tanstack/react-query';
 import { createServerFn } from '@tanstack/react-start';
 import { ne } from 'drizzle-orm';
-import { z } from 'zod';
-import { requireAdmin } from '@/lib/auth';
-import { db, spieler } from '@/lib/db';
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import { spieler } from '@/lib/db/schema';
+import { DatabaseService } from '@/server/effect/db';
+import { ConflictError } from '@/server/effect/errors';
+import { runAppEffect } from '@/server/effect/runtime';
+import { requireAdminEffect } from '@/server/effect/session';
 
-export const listSpielerFn = createServerFn({ method: 'GET' }).handler(
-  async () => {
-    await requireAdmin();
-    const players = await db.query.spieler.findMany();
-    return players.sort((a, b) =>
-      (a.names[0] ?? '').localeCompare(b.names[0] ?? '', 'de'),
-    );
-  },
-);
+const upsertSpielerSchema = Schema.Struct({
+  names: Schema.Array(
+    Schema.String.pipe(Schema.check(Schema.isMinLength(2))),
+  ).pipe(Schema.check(Schema.isMinLength(1))),
+  spielerId: Schema.optionalKey(Schema.String),
+  active: Schema.Boolean,
+});
 
-export const upsertSpielerFn = createServerFn({ method: 'POST' })
-  .validator(
-    z.object({
-      names: z.string().min(2).array().min(1),
-      spielerId: z.string().optional(),
-      active: z.boolean(),
-    }),
-  )
-  .handler(async ({ data: input }) => {
-    await requireAdmin();
+export type UpsertSpielerInput = Schema.Schema.Type<typeof upsertSpielerSchema>;
+
+const decodeUpsertSpieler = Schema.decodeUnknownSync(upsertSpielerSchema);
+
+export const listSpielerEffect = Effect.gen(function* () {
+  yield* requireAdminEffect;
+  const database = yield* DatabaseService;
+  const players = yield* database.query('spieler.list', (db) =>
+    db.query.spieler.findMany(),
+  );
+  return players.sort((a, b) =>
+    (a.names[0] ?? '').localeCompare(b.names[0] ?? '', 'de'),
+  );
+});
+
+export const upsertSpielerEffect = (input: UpsertSpielerInput) =>
+  Effect.gen(function* () {
+    yield* requireAdminEffect;
 
     if (input.names.length !== new Set(input.names).size) {
-      throw new Error('Namen enthalten Dublikate!');
+      return yield* new ConflictError({
+        message: 'Namen enthalten Dublikate!',
+      });
     }
 
+    const database = yield* DatabaseService;
     const isExistingId = !!input.spielerId && input.spielerId !== '-1';
 
-    const existingPlayers = await db.query.spieler.findMany({
-      where: isExistingId ? ne(spieler.id, input.spielerId!) : undefined,
-      columns: { names: true },
-    });
-    const flat_spieler = existingPlayers.flatMap((s) => s.names);
+    const existingPlayers = yield* database.query(
+      'spieler.findOtherNames',
+      (db) =>
+        db.query.spieler.findMany({
+          where: isExistingId ? ne(spieler.id, input.spielerId!) : undefined,
+          columns: { names: true },
+        }),
+    );
+    const flatSpieler = existingPlayers.flatMap((s) => s.names);
 
     for (const name of input.names) {
-      if (flat_spieler.includes(name)) {
-        throw new Error(`${name} ist bereits vergeben!`);
+      if (flatSpieler.includes(name)) {
+        return yield* new ConflictError({
+          message: `${name} ist bereits vergeben!`,
+        });
       }
     }
 
     if (isExistingId) {
-      const [updated] = await db
-        .insert(spieler)
-        .values({
-          id: input.spielerId!,
-          active: input.active,
-          names: input.names,
-        })
-        .onConflictDoUpdate({
-          target: spieler.id,
-          set: {
+      const [updated] = yield* database.query('spieler.upsert', (db) =>
+        db
+          .insert(spieler)
+          .values({
+            id: input.spielerId!,
             active: input.active,
-            names: input.names,
-          },
-        })
-        .returning();
-
+            names: [...input.names],
+          })
+          .onConflictDoUpdate({
+            target: spieler.id,
+            set: {
+              active: input.active,
+              names: [...input.names],
+            },
+          })
+          .returning(),
+      );
       return updated;
     }
 
-    const [created] = await db
-      .insert(spieler)
-      .values({
-        active: input.active,
-        names: input.names,
-      })
-      .returning();
+    const [created] = yield* database.query('spieler.create', (db) =>
+      db
+        .insert(spieler)
+        .values({
+          active: input.active,
+          names: [...input.names],
+        })
+        .returning(),
+    );
 
     return created;
   });
+
+export const listSpielerFn = createServerFn({ method: 'GET' }).handler(
+  async () => runAppEffect(listSpielerEffect),
+);
+
+export const upsertSpielerFn = createServerFn({ method: 'POST' })
+  .validator((input: unknown) => decodeUpsertSpieler(input))
+  .handler(async ({ data: input }) => runAppEffect(upsertSpielerEffect(input)));
 
 export const spielerListQueryOptions = () =>
   queryOptions({

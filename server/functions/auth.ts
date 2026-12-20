@@ -1,9 +1,11 @@
 import { createServerFn } from '@tanstack/react-start';
-import { type AppSession, getServerAuthSession } from '@/lib/auth';
+import type { AppSession } from '@/server/effect/auth';
+import { runAppEffect } from '@/server/effect/runtime';
+import { getCurrentSession } from '@/server/effect/session';
 
 export const getSessionFn = createServerFn({ method: 'GET' }).handler(
   async (): Promise<AppSession | null> => {
-    return await getServerAuthSession();
+    return runAppEffect(getCurrentSession);
   },
 );
 

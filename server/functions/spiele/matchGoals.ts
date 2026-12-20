@@ -1,44 +1,24 @@
-import { z } from 'zod';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 import { Result } from '@/lib/db/schema';
 
-export const bfvScoreStringSchema = z
-  .string()
-  .trim()
-  .transform((val, ctx) => {
-    const match = val.match(/^(\d+)\s*:\s*(\d+)/);
-    if (!match) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Invalid score format',
-      });
-      return z.NEVER;
-    }
-    const home = Number.parseInt(match[1], 10);
-    const guest = Number.parseInt(match[2], 10);
-    if (Number.isNaN(home) || Number.isNaN(guest)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Score numbers are NaN',
-      });
-      return z.NEVER;
-    }
-    return { home, guest };
-  });
-
-export const bfvMatchItemSchema = z.object({
-  matchId: z.string(),
-  homeTeamPermanentId: z.string(),
-  guestTeamPermanentId: z.string().optional(),
-  result: z.string().nullable().optional(),
+export const bfvMatchItemSchema = Schema.Struct({
+  matchId: Schema.String,
+  homeTeamPermanentId: Schema.String,
+  guestTeamPermanentId: Schema.optionalKey(Schema.String),
+  result: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
-export const bfvDataSchema = z
-  .object({
-    matches: z.array(bfvMatchItemSchema).optional(),
-  })
-  .passthrough();
+export const bfvDataSchema = Schema.StructWithRest(
+  Schema.Struct({
+    matches: Schema.optionalKey(Schema.Array(bfvMatchItemSchema)),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
 
-export type BfvMatchItem = z.infer<typeof bfvMatchItemSchema>;
+export type BfvMatchItem = Schema.Schema.Type<typeof bfvMatchItemSchema>;
+
+const decodeBfvData = Schema.decodeUnknownOption(bfvDataSchema);
 
 export interface ResolveMatchGoalsInput {
   bfvMatchId: string;
@@ -57,8 +37,13 @@ export interface ResolvedMatchGoals {
 export function parseScoreString(
   rawScore: unknown,
 ): { home: number; guest: number } | null {
-  const parsed = bfvScoreStringSchema.safeParse(rawScore);
-  return parsed.success ? parsed.data : null;
+  if (typeof rawScore !== 'string') return null;
+  const match = rawScore.trim().match(/^(\d+)\s*:\s*(\d+)/);
+  if (!match) return null;
+  const home = Number.parseInt(match[1], 10);
+  const guest = Number.parseInt(match[2], 10);
+  if (Number.isNaN(home) || Number.isNaN(guest)) return null;
+  return { home, guest };
 }
 
 export function resolveMatchGoals(
@@ -72,9 +57,9 @@ export function resolveMatchGoals(
     permanentTeamId,
   } = input;
 
-  const parsedBfvData = bfvDataSchema.safeParse(bfvData);
-  const bfvMatch = parsedBfvData.success
-    ? parsedBfvData.data.matches?.find((m) => m.matchId === bfvMatchId)
+  const parsedBfvData = decodeBfvData(bfvData);
+  const bfvMatch = Option.isSome(parsedBfvData)
+    ? parsedBfvData.value.matches?.find((m) => m.matchId === bfvMatchId)
     : undefined;
 
   if (bfvMatch?.result) {

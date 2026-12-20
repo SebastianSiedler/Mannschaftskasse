@@ -1,3 +1,4 @@
+import { standardSchemaResolver } from '@hookform/resolvers/standard-schema';
 import AddIcon from '@mui/icons-material/Add';
 import CheckCircleOutline from '@mui/icons-material/CheckCircleOutlined';
 import CloseIcon from '@mui/icons-material/Close';
@@ -13,9 +14,13 @@ import IconButton from '@mui/material/IconButton';
 import Skeleton from '@mui/material/Skeleton';
 import Switch from '@mui/material/Switch';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import * as Schema from 'effect/Schema';
+import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import type { z } from 'zod';
-import { useZodForm } from '@/lib/trpc-forms/utils/use-zod-form';
+import {
+  type UpdateEinsatzInput,
+  updateEinsatzSchema,
+} from '@/lib/schemas/einsatz';
 import {
   getCardLimits,
   getRedCardDisplay,
@@ -26,7 +31,6 @@ import {
   type getEinsatzDetailFn,
   removeEinsatzFn,
   updateEinsatzFn,
-  updateEinsatzSchema,
 } from '@/server/functions/einsatz';
 import {
   BfvCardRedIcon,
@@ -140,6 +144,9 @@ interface EditEinsatzFormProps {
   handleClose: () => void;
 }
 
+const updateEinsatzStandardSchema =
+  Schema.toStandardSchemaV1(updateEinsatzSchema);
+
 const EditEinsatzForm: React.FC<EditEinsatzFormProps> = ({
   data,
   spielId,
@@ -147,8 +154,7 @@ const EditEinsatzForm: React.FC<EditEinsatzFormProps> = ({
   handleClose,
 }) => {
   const updateMutation = useMutation({
-    mutationFn: (input: z.infer<typeof updateEinsatzSchema>) =>
-      updateEinsatzFn({ data: input }),
+    mutationFn: (input: UpdateEinsatzInput) => updateEinsatzFn({ data: input }),
     onSuccess: () => {
       handleClose();
       toast.success('Erfolgreich gespeichert');
@@ -164,9 +170,16 @@ const EditEinsatzForm: React.FC<EditEinsatzFormProps> = ({
     watch,
     setValue,
     formState: { isDirty },
-  } = useZodForm({
-    validator: updateEinsatzSchema,
-    defaultValues: data,
+  } = useForm<UpdateEinsatzInput>({
+    resolver: standardSchemaResolver(updateEinsatzStandardSchema),
+    defaultValues: {
+      spielId: data.spielId,
+      spielerId: data.spielerId,
+      tore: data.tore,
+      gelbeKarte: data.gelbeKarte,
+      roteKarte: data.roteKarte,
+      bezahlt: data.bezahlt,
+    },
   });
 
   const tore = watch('tore') ?? data.tore ?? 0;

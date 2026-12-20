@@ -1,4 +1,3 @@
-import { envsafe, invalidEnvError, makeValidator, str } from 'envsafe';
 import { browserEnv } from './browser';
 
 if (typeof window !== 'undefined') {
@@ -7,38 +6,22 @@ if (typeof window !== 'undefined') {
   );
 }
 
-const googleParser = makeValidator<string>((input) => {
-  if (process.env.AUTH_PROVIDER === 'google' && input === '') {
-    throw invalidEnvError('google config', input);
-  }
-  return input;
-});
+const tursoDatabaseUrl =
+  process.env.TURSO_DATABASE_URL ||
+  (process.env.DATABASE_URL?.startsWith('libsql:') ||
+  process.env.DATABASE_URL?.startsWith('file:') ||
+  process.env.DATABASE_URL?.startsWith('https:')
+    ? process.env.DATABASE_URL
+    : 'file:local.db');
 
 export const serverEnv = {
   ...browserEnv,
-  ...envsafe({
-    TURSO_DATABASE_URL: str({
-      input:
-        process.env.TURSO_DATABASE_URL ||
-        (process.env.DATABASE_URL?.startsWith('libsql:') ||
-        process.env.DATABASE_URL?.startsWith('file:') ||
-        process.env.DATABASE_URL?.startsWith('https:')
-          ? process.env.DATABASE_URL
-          : undefined),
-      devDefault: 'file:local.db',
-    }),
-    TURSO_AUTH_TOKEN: str({
-      allowEmpty: true,
-      default: '',
-    }),
-    NEXTAUTH_SECRET: str({
-      devDefault: 'xxx',
-    }),
-    GOOGLE_CLIENT_ID: googleParser({ allowEmpty: true, default: '' }),
-    GOOGLE_CLIENT_SECRET: googleParser({ allowEmpty: true, default: '' }),
-
-    AUTH0_CLIENT_ID: googleParser({ allowEmpty: true, default: '' }),
-    AUTH0_CLIENT_SECRET: googleParser({ allowEmpty: true, default: '' }),
-    AUTH0_ISSUER: googleParser({ allowEmpty: true, default: '' }),
-  }),
+  TURSO_DATABASE_URL: tursoDatabaseUrl,
+  TURSO_AUTH_TOKEN: process.env.TURSO_AUTH_TOKEN ?? '',
+  NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET ?? 'xxx',
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ?? '',
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ?? '',
+  AUTH0_CLIENT_ID: process.env.AUTH0_CLIENT_ID ?? '',
+  AUTH0_CLIENT_SECRET: process.env.AUTH0_CLIENT_SECRET ?? '',
+  AUTH0_ISSUER: process.env.AUTH0_ISSUER ?? '',
 };

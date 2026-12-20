@@ -33,6 +33,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# alchemy
+.alchemy
+
 *.db
 *.db-journal
 *.db-shm

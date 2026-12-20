@@ -1,5 +1,5 @@
 import { Link, useLocation } from '@tanstack/react-router';
-import type { Result, Spiel } from '@/lib/db';
+import type { Result, Spiel } from '@/lib/db/schema';
 
 export const getClubLogoAPI = (ClubId: string) => {
   return `https://app.bfv.de/export.media/-/action/getLogo/format/5/id/${ClubId}/verband/00ES8GNCQK000000VV0AG08LVUPGND5I/strat_code/bfv`;

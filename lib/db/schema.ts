@@ -179,6 +179,9 @@ export const spieler = sqliteTable(
       .$defaultFn(() => createId()),
     names: text('names', { mode: 'json' }).$type<string[]>().notNull(),
     active: integer('active', { mode: 'boolean' }).notNull().default(true),
+    forceActive: integer('forceActive', { mode: 'boolean' })
+      .notNull()
+      .default(false),
   },
   (table) => [index('Spieler_active_idx').on(table.active)],
 );

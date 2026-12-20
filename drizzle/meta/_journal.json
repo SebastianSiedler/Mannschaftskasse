@@ -15,6 +15,13 @@
       "when": 1793138771880,
       "tag": "0001_friendly_the_liberteens",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797793861783,
+      "tag": "0002_silky_havok",
+      "breakpoints": true
     }
   ]
 }

@@ -1,9 +1,10 @@
 import { queryOptions } from '@tanstack/react-query';
 import { createServerFn } from '@tanstack/react-start';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, sql } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
-import { spieler, spielereinsaetze } from '@/lib/db/schema';
+import { spiele, spieler, spielereinsaetze } from '@/lib/db/schema';
+import { getRecentSaisonIds, isPlayerActive } from '@/lib/playerActivity';
 import {
   nonNegIntSchema,
   redCardIntSchema,
@@ -111,22 +112,48 @@ export const listAvailablePlayersFn = createServerFn({ method: 'GET' })
       Effect.gen(function* () {
         yield* requireAuthEffect;
         const database = yield* DatabaseService;
-        const activePlayers = yield* database.query(
+        const allSaisons = yield* database.query('einsatz.saisons', (db) =>
+          db.query.saisons.findMany({
+            columns: { id: true, name: true, latest: true },
+          }),
+        );
+        const recentSaisonIds = getRecentSaisonIds(allSaisons);
+        const hasSaisonWindow = recentSaisonIds.length > 0;
+
+        const players = yield* database.query(
           'einsatz.availablePlayers',
           (db) =>
-            db.query.spieler.findMany({
-              where: eq(spieler.active, true),
-              with: {
-                spielereinsaetze: {
-                  where: eq(spielereinsaetze.spielId, input.spielId),
-                },
-              },
-            }),
+            db
+              .select({
+                id: spieler.id,
+                names: spieler.names,
+                forceActive: spieler.forceActive,
+                einsatzCount: count(spielereinsaetze.spielId),
+                recentEinsatzCount: hasSaisonWindow
+                  ? sql<number>`COUNT(CASE WHEN ${inArray(spiele.saisonId, recentSaisonIds)} THEN 1 END)`
+                  : sql<number>`0`,
+                inCurrentMatch: sql<number>`COUNT(CASE WHEN ${eq(spielereinsaetze.spielId, input.spielId)} THEN 1 END)`,
+              })
+              .from(spieler)
+              .leftJoin(
+                spielereinsaetze,
+                eq(spieler.id, spielereinsaetze.spielerId),
+              )
+              .leftJoin(spiele, eq(spielereinsaetze.spielId, spiele.id))
+              .groupBy(spieler.id),
         );
 
-        return activePlayers
-          .filter((p) => p.spielereinsaetze.length === 0)
-          .map(({ id, names, active }) => ({ id, names, active }))
+        return players
+          .filter((p) => {
+            if (Number(p.inCurrentMatch) > 0) return false;
+            return isPlayerActive(
+              Number(p.einsatzCount),
+              Number(p.recentEinsatzCount),
+              hasSaisonWindow,
+              Boolean(p.forceActive),
+            );
+          })
+          .map(({ id, names }) => ({ id, names, active: true }))
           .sort((a, b) =>
             (a.names[0] ?? '').localeCompare(b.names[0] ?? '', 'de'),
           );

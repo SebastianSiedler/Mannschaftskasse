@@ -1,0 +1,1 @@
+ALTER TABLE `Spieler` ADD `forceActive` integer DEFAULT false NOT NULL;

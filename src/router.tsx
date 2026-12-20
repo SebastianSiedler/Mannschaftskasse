@@ -1,4 +1,9 @@
-import { QueryCache, QueryClient } from '@tanstack/react-query';
+import {
+  dehydrate,
+  hydrate,
+  QueryCache,
+  QueryClient,
+} from '@tanstack/react-query';
 import { createRouter } from '@tanstack/react-router';
 import toast from 'react-hot-toast';
 import { routeTree } from './routeTree.gen';
@@ -48,6 +53,14 @@ export function getRouter() {
     routeTree,
     context: {
       queryClient,
+    },
+    dehydrate: () => ({
+      queryClientState: dehydrate(queryClient, {
+        shouldDehydrateMutation: () => false,
+      }) as never,
+    }),
+    hydrate: (dehydrated) => {
+      hydrate(queryClient, dehydrated.queryClientState);
     },
     scrollRestoration: true,
     getScrollRestorationKey: (location) => location.pathname,

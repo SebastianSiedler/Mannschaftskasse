@@ -68,6 +68,7 @@ const NewMatchListItem: React.FC<NewProps> = (props) => {
           </div>
           <div className="text-slate-500 text-xs mt-0.5">
             {parsedDate.toLocaleString('de-DE', {
+              timeZone: 'Europe/Berlin',
               weekday: 'short',
               day: '2-digit',
               month: '2-digit',

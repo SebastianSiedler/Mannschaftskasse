@@ -13,7 +13,7 @@ export const parse_result = (
   match: BfvMatch,
   permanentTeamId: string,
 ): ParsedResult => {
-  const { result } = match;
+  const result = match.result.trim();
   if (result === 'n.an.') {
     return {
       type: Result.NICHT_ANGETRETEN,
@@ -21,24 +21,25 @@ export const parse_result = (
     };
   }
 
-  if (result === '') {
+  if (result === '' || result === '-:-') {
     return {
       type: Result.AUSSTEHEND,
       result: null,
     };
   }
 
+  const scoreMatch = result.split(' ')[0]?.match(/^(\d+):(\d+)$/);
+  if (!scoreMatch) {
+    // Non-score BFV match statuses (e.g. "Abse." = abgesetzt, "Ausf.", "Verl.", "Abbr.")
+    return {
+      type: Result.AUSSTEHEND,
+      result,
+    };
+  }
+
   /* "0:2 U" -> [0, 2] */
-  const [heim_score, guest_score] = result
-    .split(' ')[0]
-    .split(':')
-    .map((x) => {
-      const parsed = Number(x);
-      if (Number.isNaN(parsed)) {
-        throw new Error(`Invalid score given: ${result}`);
-      }
-      return parsed;
-    });
+  const heim_score = Number(scoreMatch[1]);
+  const guest_score = Number(scoreMatch[2]);
 
   if (heim_score === guest_score) {
     return {

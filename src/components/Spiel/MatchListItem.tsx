@@ -96,7 +96,7 @@ const NewMatchListItem: React.FC<NewProps> = (props) => {
           )}
           {resultStatus === 'AUSSTEHEND' && (
             <div className="inline-flex items-center px-2 py-0.5 rounded-lg font-medium text-xs tabular-nums text-slate-400 bg-slate-100/80 border border-slate-200">
-              - : -
+              {result ?? '- : -'}
             </div>
           )}
           {resultStatus === 'NICHT_ANGETRETEN' && (

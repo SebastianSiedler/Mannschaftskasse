@@ -35,7 +35,7 @@
     "@tanstack/react-start": "^1.130.0",
     "@tanstack/react-table": "^9.3.1",
     "@vercel/sdk": "^1.28.79",
-    "bfv-api": "2.0.0",
+    "bfv-api": "2.1.0",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "effect": "4.2.1",

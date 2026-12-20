@@ -5,11 +5,13 @@ import {
   layerFetch,
   type Match,
   makeBfvApiClient,
+  type ParsedMatchResult,
+  parseMatchResult,
 } from 'bfv-api/effect';
 
-export { BfvApi, BfvApiError, makeBfvApiClient };
+export { BfvApi, BfvApiError, makeBfvApiClient, parseMatchResult };
 export type BfvMatch = Match;
 export type BfvMatchesData = ListMatchesResponse['data'];
-export type { ListMatchesResponse };
+export type { ListMatchesResponse, ParsedMatchResult };
 
 export const BfvApiLive = layerFetch();

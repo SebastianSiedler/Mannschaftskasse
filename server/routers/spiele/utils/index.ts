@@ -1,5 +1,5 @@
 import { Result } from '@/lib/db/schema';
-import type { BfvMatch } from '@/server/effect/bfv';
+import { type BfvMatch, parseMatchResult } from '@/server/effect/bfv';
 
 const isHomeTeam = (match: BfvMatch, permanentTeamId: string) =>
   permanentTeamId === match.homeTeamPermanentId;
@@ -13,57 +13,43 @@ export const parse_result = (
   match: BfvMatch,
   permanentTeamId: string,
 ): ParsedResult => {
-  const result = match.result.trim();
-  if (result === 'n.an.') {
-    return {
-      type: Result.NICHT_ANGETRETEN,
-      result: null,
-    };
-  }
+  const parsed = parseMatchResult(match.result);
 
-  if (result === '' || result === '-:-') {
-    return {
-      type: Result.AUSSTEHEND,
-      result: null,
-    };
-  }
+  switch (parsed.kind) {
+    case 'not_played':
+      return {
+        type: Result.NICHT_ANGETRETEN,
+        result: null,
+      };
+    case 'pending':
+      return {
+        type: Result.AUSSTEHEND,
+        result: null,
+      };
+    case 'cancelled':
+    case 'unknown':
+      return {
+        type: Result.AUSSTEHEND,
+        result: parsed.raw,
+      };
+    case 'score': {
+      if (parsed.home === parsed.guest) {
+        return {
+          result: parsed.raw,
+          type: Result.UNENTSCHIEDEN,
+        };
+      }
 
-  const scoreMatch = result.split(' ')[0]?.match(/^(\d+):(\d+)$/);
-  if (!scoreMatch) {
-    // Non-score BFV match statuses (e.g. "Abse." = abgesetzt, "Ausf.", "Verl.", "Abbr.")
-    return {
-      type: Result.AUSSTEHEND,
-      result,
-    };
+      const home = isHomeTeam(match, permanentTeamId);
+      const won = home
+        ? parsed.home > parsed.guest
+        : parsed.home < parsed.guest;
+      return {
+        type: won ? Result.GEWONNEN : Result.VERLOREN,
+        result: parsed.raw,
+      };
+    }
   }
-
-  /* "0:2 U" -> [0, 2] */
-  const heim_score = Number(scoreMatch[1]);
-  const guest_score = Number(scoreMatch[2]);
-
-  if (heim_score === guest_score) {
-    return {
-      result,
-      type: Result.UNENTSCHIEDEN,
-    };
-  }
-
-  if (isHomeTeam(match, permanentTeamId) && heim_score > guest_score) {
-    return {
-      type: Result.GEWONNEN,
-      result,
-    };
-  }
-  if (!isHomeTeam(match, permanentTeamId) && heim_score < guest_score) {
-    return {
-      type: Result.GEWONNEN,
-      result,
-    };
-  }
-  return {
-    result,
-    type: Result.VERLOREN,
-  };
 };
 
 interface OpponentTeam {

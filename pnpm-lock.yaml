@@ -209,8 +209,8 @@ importers:
         specifier: ^1.28.79
         version: 1.28.79
       bfv-api:
-        specifier: 2.0.0
-        version: 2.0.0(effect@4.2.1)
+        specifier: 2.1.0
+        version: 2.1.0(effect@4.2.1)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -2465,8 +2465,8 @@ packages:
     engines: {node: '>=6.0.0'}
     hasBin: true
 
-  bfv-api@2.0.0:
-    resolution: {integrity: sha512-y7nrDH0RDHvg0elWKgUvhY1h6dzqX6cDjwKyOjBd8wUUGN72deTYcGJHLKgHTLyZSvo/U8oGqHJfeSTISj12Jg==}
+  bfv-api@2.1.0:
+    resolution: {integrity: sha512-hhScjDSrinJB1g2iWPGLjGpRdyZI3zsj3f2LIOQ6sg2TscuVg3GlGddR2C11rwTbyd8nXEepyIDmFXoqGBWeqg==}
     peerDependencies:
       '@zodios/core': ^10.9.6
       effect: ^4.0.0
@@ -5201,7 +5201,7 @@ snapshots:
 
   baseline-browser-mapping@2.11.33: {}
 
-  bfv-api@2.0.0(effect@4.2.1):
+  bfv-api@2.1.0(effect@4.2.1):
     optionalDependencies:
       effect: 4.2.1
 

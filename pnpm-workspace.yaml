@@ -6,4 +6,4 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
 minimumReleaseAgeExclude:
-  - bfv-api@2.0.0
+  - bfv-api@2.0.0 || 2.1.0

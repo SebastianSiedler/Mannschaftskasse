@@ -22,6 +22,13 @@
       "when": 1797793861783,
       "tag": "0002_silky_havok",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1798524539417,
+      "tag": "0003_zeitstrafe",
+      "breakpoints": true
     }
   ]
 }

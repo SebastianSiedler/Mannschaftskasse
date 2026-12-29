@@ -5,6 +5,7 @@ import { updateEinsatzSchema } from '@/lib/schemas/einsatz';
 import {
   getCardLimits,
   getRedCardDisplay,
+  getTimePenaltyDisplay,
   getYellowCardDisplay,
   resolveMatchCardsDisplay,
 } from './cardRules';
@@ -113,7 +114,43 @@ describe('cardRules', () => {
     });
   });
 
+  describe('getTimePenaltyDisplay', () => {
+    it('shows the fixed duration and the per-game limit', () => {
+      expect(getTimePenaltyDisplay(0)).toEqual({
+        label: 'Zeitstrafe (10 Min.)',
+        subtitle: undefined,
+      });
+      expect(getTimePenaltyDisplay(1)).toEqual({
+        label: 'Zeitstrafe (10 Min.)',
+        subtitle: 'Einmal pro Spiel',
+      });
+    });
+  });
+
   describe('updateEinsatzSchema validation', () => {
+    const key = { spielId: 's1', spielerId: 'p1' };
+
+    it('preserves an omitted penalty in partial updates', () => {
+      expect(decodeUpdateEinsatz(key)).toEqual(Option.some(key));
+    });
+
+    it.each([0, 1])(
+      'accepts %i time penalties independently of cards',
+      (zeitstrafe) => {
+        const input = { ...key, zeitstrafe, gelbeKarte: 2 };
+        expect(decodeUpdateEinsatz(input)).toEqual(Option.some(input));
+      },
+    );
+
+    it.each([-1, 2, 10, 0.5, '1', null])(
+      'rejects invalid time penalty %j',
+      (zeitstrafe) => {
+        expect(Option.isNone(decodeUpdateEinsatz({ ...key, zeitstrafe }))).toBe(
+          true,
+        );
+      },
+    );
+
     it('accepts valid card numbers', () => {
       const parsed = decodeUpdateEinsatz({
         spielId: 's1',

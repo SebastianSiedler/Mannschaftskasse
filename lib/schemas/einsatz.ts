@@ -12,7 +12,7 @@ export const yellowCardIntSchema = Schema.Number.pipe(
   ),
 );
 
-export const redCardIntSchema = Schema.Number.pipe(
+const zeroOrOneSchema = Schema.Number.pipe(
   Schema.check(
     Schema.isInt(),
     Schema.isGreaterThanOrEqualTo(0),
@@ -20,12 +20,16 @@ export const redCardIntSchema = Schema.Number.pipe(
   ),
 );
 
+export const redCardIntSchema = zeroOrOneSchema;
+export const timePenaltyIntSchema = zeroOrOneSchema;
+
 export const updateEinsatzSchema = Schema.Struct({
   spielId: Schema.String,
   spielerId: Schema.String,
   tore: Schema.optionalKey(nonNegIntSchema),
   gelbeKarte: Schema.optionalKey(yellowCardIntSchema),
   roteKarte: Schema.optionalKey(redCardIntSchema),
+  zeitstrafe: Schema.optionalKey(timePenaltyIntSchema),
   bezahlt: Schema.optionalKey(Schema.Boolean),
 });
 

@@ -24,6 +24,7 @@ import {
 import {
   getCardLimits,
   getRedCardDisplay,
+  getTimePenaltyDisplay,
   getYellowCardDisplay,
 } from '@/server/functions/cardRules';
 import {
@@ -37,6 +38,7 @@ import {
   BfvCardYellowIcon,
   BfvCardYellowRedIcon,
   BfvGoalIcon,
+  BfvTimePenaltyIcon,
 } from './BfvIcons';
 
 export { updateEinsatzSchema };
@@ -77,9 +79,7 @@ const StatStepperRow: React.FC<StatStepperRowProps> = ({
           {icon}
         </span>
         <div className="min-w-0">
-          <div className="font-medium text-sm leading-tight truncate">
-            {label}
-          </div>
+          <div className="font-medium text-sm leading-tight">{label}</div>
           {subtitle && (
             <div className="text-xs text-slate-500 leading-tight mt-0.5">
               {subtitle}
@@ -92,6 +92,7 @@ const StatStepperRow: React.FC<StatStepperRowProps> = ({
         <IconButton
           size="small"
           onClick={() => onChange(Math.max(min, value - 1))}
+          aria-label={`${label} verringern`}
           disabled={!canDecrement}
           sx={{
             border: '1px solid',
@@ -118,6 +119,7 @@ const StatStepperRow: React.FC<StatStepperRowProps> = ({
             onChange(max !== undefined ? Math.min(max, value + 1) : value + 1)
           }
           disabled={!canIncrement}
+          aria-label={`${label} erhöhen`}
           sx={{
             border: '1px solid',
             borderColor: 'divider',
@@ -178,6 +180,7 @@ const EditEinsatzForm: React.FC<EditEinsatzFormProps> = ({
       tore: data.tore,
       gelbeKarte: data.gelbeKarte,
       roteKarte: data.roteKarte,
+      zeitstrafe: data.zeitstrafe,
       bezahlt: data.bezahlt,
     },
   });
@@ -185,11 +188,13 @@ const EditEinsatzForm: React.FC<EditEinsatzFormProps> = ({
   const tore = watch('tore') ?? data.tore ?? 0;
   const gelbeKarte = watch('gelbeKarte') ?? data.gelbeKarte ?? 0;
   const roteKarte = watch('roteKarte') ?? data.roteKarte ?? 0;
+  const zeitstrafe = watch('zeitstrafe') ?? data.zeitstrafe ?? 0;
   const bezahlt = watch('bezahlt') ?? data.bezahlt ?? false;
 
   const { maxYellow, maxRed } = getCardLimits({ gelbeKarte, roteKarte });
   const yellowDisplay = getYellowCardDisplay(gelbeKarte);
   const redDisplay = getRedCardDisplay(roteKarte);
+  const penaltyDisplay = getTimePenaltyDisplay(zeitstrafe);
 
   const handleSubmit = rhfHandleSubmit(() => {
     updateMutation.mutate(getValues());
@@ -301,6 +306,18 @@ const EditEinsatzForm: React.FC<EditEinsatzFormProps> = ({
             setValue('roteKarte', next, { shouldDirty: true })
           }
         />
+
+        <StatStepperRow
+          icon={<BfvTimePenaltyIcon aria-hidden="true" />}
+          label={penaltyDisplay.label}
+          subtitle={penaltyDisplay.subtitle}
+          value={zeitstrafe}
+          min={0}
+          max={1}
+          onChange={(next) =>
+            setValue('zeitstrafe', next, { shouldDirty: true })
+          }
+        />
       </DialogContent>
 
       <DialogActions
@@ -364,6 +381,7 @@ const EditEinsatz: React.FC<Props> = (props) => {
           </DialogTitle>
           <DialogContent className="flex flex-col gap-3 pt-2">
             <Skeleton variant="rounded" width="100%" height={60} />
+            <Skeleton variant="rounded" width="100%" height={52} />
             <Skeleton variant="rounded" width="100%" height={52} />
             <Skeleton variant="rounded" width="100%" height={52} />
             <Skeleton variant="rounded" width="100%" height={52} />

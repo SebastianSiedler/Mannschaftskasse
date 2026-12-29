@@ -104,6 +104,7 @@ async function ensureSqliteSchema(
       "bezahlt" integer DEFAULT 0 NOT NULL,
       "gelbeKarte" integer DEFAULT 0 NOT NULL,
       "roteKarte" integer DEFAULT 0 NOT NULL,
+      "zeitstrafe" integer DEFAULT 0 NOT NULL,
       "spielerId" text NOT NULL REFERENCES "Spieler"("id") ON DELETE CASCADE,
       "spielId" text NOT NULL REFERENCES "Spiel"("id") ON DELETE CASCADE,
       PRIMARY KEY("spielerId", "spielId")

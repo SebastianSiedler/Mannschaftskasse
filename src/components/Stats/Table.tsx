@@ -31,6 +31,7 @@ import { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { DEBT_SETTLEMENT_INVALIDATION_KEYS } from '@/lib/queryInvalidation';
 import { clearDebtsFn, type StatsListOutput } from '@/server/functions/stats';
+import { BfvTimePenaltyIcon } from '../Spiel/BfvIcons';
 import { fontArial } from './Arial-normal';
 
 type Data = StatsListOutput[number]['saison_stats'][number];
@@ -142,6 +143,20 @@ const StatsTable: React.FC<Props> = ({ data, saisonName }) => {
             );
           },
         }),
+        columnHelper.accessor('zeitstrafen', {
+          sortFn: (a, b) => a.original.zeitstrafen - b.original.zeitstrafen,
+          header: () => (
+            <span title="Zeitstrafen (je 10 Minuten)">
+              <span className="sr-only sm:not-sr-only">Zeitstrafen</span>
+              <BfvTimePenaltyIcon className="sm:hidden" aria-hidden="true" />
+            </span>
+          ),
+          cell: (info) => (
+            <span className="font-medium text-slate-700 tabular-nums">
+              {info.getValue()}
+            </span>
+          ),
+        }),
         columnHelper.accessor('schulden', {
           header: () => <span>Schulden</span>,
           cell: (info) => {
@@ -227,11 +242,12 @@ const StatsTable: React.FC<Props> = ({ data, saisonName }) => {
     doc.setFont('Arial');
 
     autoTable(doc, {
-      head: [['Spieler', 'Spiele', 'Tore', 'Schulden']],
+      head: [['Spieler', 'Spiele', 'Tore', 'Zeitstrafen', 'Schulden']],
       body: data.map((row) => [
         row.name,
         row.anz_spiele.toString(),
         (row.tore || 0).toString(),
+        row.zeitstrafen.toString(),
         `${row.schulden} €`,
       ]),
       styles: {
@@ -327,16 +343,17 @@ const StatsTable: React.FC<Props> = ({ data, saisonName }) => {
       </div>
 
       {/* Styled Data Table */}
-      <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+      <div className="rounded-2xl border border-slate-200 bg-white overflow-x-auto shadow-xs">
         <table
-          className="w-full table-fixed text-left border-collapse"
+          className="w-full min-w-[23rem] sm:min-w-[37rem] table-fixed text-left border-collapse"
           id={TABLE_NAME}
         >
           <colgroup>
             <col className="w-auto" />
-            <col className="w-14 sm:w-16" />
-            <col className="w-14 sm:w-16" />
-            <col className="w-20 sm:w-32" />
+            <col className="w-16 sm:w-20" />
+            <col className="w-14 sm:w-20" />
+            <col className="w-12 sm:w-28" />
+            <col className="w-24 sm:w-36" />
           </colgroup>
           <thead>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -351,7 +368,7 @@ const StatsTable: React.FC<Props> = ({ data, saisonName }) => {
                     <th
                       key={header.id}
                       colSpan={header.colSpan}
-                      className={`py-2.5 px-2.5 sm:px-3 text-xs font-semibold text-slate-600 select-none ${
+                      className={`py-2.5 px-1.5 sm:px-3 text-xs font-semibold text-slate-600 select-none ${
                         isNumeric ? 'text-right' : 'text-left'
                       } ${
                         header.column.getCanSort()
@@ -401,7 +418,7 @@ const StatsTable: React.FC<Props> = ({ data, saisonName }) => {
                   return (
                     <td
                       key={cell.id}
-                      className={`py-2.5 px-2.5 sm:px-3 text-sm ${
+                      className={`py-2.5 px-1.5 sm:px-3 text-sm ${
                         isNumeric ? 'text-right' : 'text-left min-w-0'
                       }`}
                     >

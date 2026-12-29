@@ -193,6 +193,7 @@ export const spielereinsaetze = sqliteTable(
     bezahlt: integer('bezahlt', { mode: 'boolean' }).notNull().default(false),
     gelbeKarte: integer('gelbeKarte').notNull().default(0),
     roteKarte: integer('roteKarte').notNull().default(0),
+    zeitstrafe: integer('zeitstrafe').notNull().default(0),
     spielerId: text('spielerId')
       .notNull()
       .references(() => spieler.id, { onDelete: 'cascade' }),

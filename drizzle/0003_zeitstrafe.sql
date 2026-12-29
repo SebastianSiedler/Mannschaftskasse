@@ -1,0 +1,1 @@
+ALTER TABLE `Spielereinsatz` ADD `zeitstrafe` integer DEFAULT 0 NOT NULL;

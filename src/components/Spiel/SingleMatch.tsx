@@ -36,6 +36,7 @@ import {
   BfvCardYellowIcon,
   BfvCardYellowRedIcon,
   BfvGoalIcon,
+  BfvTimePenaltyIcon,
 } from './BfvIcons';
 import EditEinsatz from './EditEinsatz';
 
@@ -271,6 +272,7 @@ const SingleMatch: React.FC<Props> = (props) => {
                         {item.roteKarte > 0 && <BfvCardRedIcon />}
                       </>
                     )}
+                    {item.zeitstrafe > 0 && <BfvTimePenaltyIcon />}
                   </div>
                   <ListItemIcon sx={{ minWidth: 'auto' }}>
                     {item.bezahlt ? (

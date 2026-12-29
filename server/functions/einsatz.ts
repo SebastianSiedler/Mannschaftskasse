@@ -6,11 +6,8 @@ import * as Schema from 'effect/Schema';
 import { spiele, spieler, spielereinsaetze } from '@/lib/db/schema';
 import { getRecentSaisonIds, isPlayerActive } from '@/lib/playerActivity';
 import {
-  nonNegIntSchema,
-  redCardIntSchema,
   type UpdateEinsatzInput,
   updateEinsatzSchema,
-  yellowCardIntSchema,
 } from '@/lib/schemas/einsatz';
 import { DatabaseService } from '@/server/effect/db';
 import { NotFoundError } from '@/server/effect/errors';
@@ -29,14 +26,7 @@ const addByPlayerListSchema = Schema.Struct({
   names: Schema.Array(Schema.String).pipe(Schema.check(Schema.isMinLength(1))),
   spielId: Schema.String,
 });
-const addEinsatzSchema = Schema.Struct({
-  spielId: Schema.String,
-  spielerId: Schema.String,
-  tore: Schema.optionalKey(nonNegIntSchema),
-  gelbeKarte: Schema.optionalKey(yellowCardIntSchema),
-  roteKarte: Schema.optionalKey(redCardIntSchema),
-  bezahlt: Schema.optionalKey(Schema.Boolean),
-});
+const addEinsatzSchema = updateEinsatzSchema;
 
 const decodeSpielId = Schema.decodeUnknownSync(spielIdSchema);
 const decodeEinsatzKey = Schema.decodeUnknownSync(einsatzKeySchema);
@@ -187,6 +177,7 @@ export const addByPlayerListFn = createServerFn({ method: 'POST' })
                   bezahlt: false,
                   gelbeKarte: 0,
                   roteKarte: 0,
+                  zeitstrafe: 0,
                   spielId: input.spielId,
                   spielerId: player.id,
                 })),
@@ -220,6 +211,7 @@ export const addEinsatzFn = createServerFn({ method: 'POST' })
               tore: input.tore ?? 0,
               gelbeKarte: input.gelbeKarte ?? 0,
               roteKarte: input.roteKarte ?? 0,
+              zeitstrafe: input.zeitstrafe ?? 0,
               bezahlt: input.bezahlt ?? false,
             })
             .returning(),

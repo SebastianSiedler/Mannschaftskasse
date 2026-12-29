@@ -47,3 +47,23 @@ export const BfvCardRedIcon: React.FC<React.SVGProps<SVGSVGElement>> = (
     />
   </svg>
 );
+
+export const BfvTimePenaltyIcon: React.FC<React.SVGProps<SVGSVGElement>> = (
+  props,
+) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" role="img" {...props}>
+    <title>Zeitstrafe (10 Min.)</title>
+    <path d="M9 1h6v2H9zM17 5l2-2 2 2-2 2z" fill="#1D4ED8" />
+    <circle cx="12" cy="13" r="10" fill="#1D4ED8" />
+    <text
+      x="12"
+      y="17"
+      textAnchor="middle"
+      fontSize="11"
+      fontWeight="bold"
+      fill="white"
+    >
+      10′
+    </text>
+  </svg>
+);

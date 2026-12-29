@@ -7,6 +7,7 @@ import { saisons, spielereinsaetze } from '@/lib/db/schema';
 import { DatabaseService } from '@/server/effect/db';
 import { runAppEffect } from '@/server/effect/runtime';
 import { requireAdminEffect, requireAuthEffect } from '@/server/effect/session';
+import { summarizeSeason } from './seasonStats';
 
 const clearDebtsSchema = Schema.Struct({
   spielerId: Schema.String,
@@ -47,6 +48,7 @@ export const listStatsFn = createServerFn({ method: 'GET' }).handler(async () =>
                     bezahlt: true,
                     gelbeKarte: true,
                     roteKarte: true,
+                    zeitstrafe: true,
                     spielId: true,
                     spielerId: true,
                   },
@@ -74,42 +76,18 @@ export const listStatsFn = createServerFn({ method: 'GET' }).handler(async () =>
         { concurrency: 2 },
       );
 
-      return allSaisons.map((saison) => {
-        const saisonPlayers = allPlayers
+      return allSaisons.map((saison) => ({
+        saison,
+        saison_stats: allPlayers
           .map((player) => ({
             ...player,
-            spielereinsaetze: player.spielereinsaetze.filter(
-              (einsatz) => einsatz.Spiel.saisonId === saison.id,
-            ),
+            name: player.names[0],
+            playerId: player.id,
+            ...summarizeSeason(player.spielereinsaetze, saison.id),
           }))
-          .filter((player) => player.spielereinsaetze.length > 0);
-
-        return {
-          saison,
-          saison_stats: saisonPlayers
-            .map((player) => {
-              const schulden = player.spielereinsaetze.reduce(
-                (prev, curr) => prev + (curr.bezahlt ? 0 : 5),
-                0,
-              );
-              const tore = player.spielereinsaetze.reduce(
-                (acc, curr) => acc + curr.tore,
-                0,
-              );
-              const anz_spiele = player.spielereinsaetze.length;
-
-              return {
-                schulden,
-                anz_spiele,
-                tore,
-                name: player.names[0],
-                playerId: player.id,
-                ...player,
-              };
-            })
-            .sort((a, b) => b.schulden - a.schulden),
-        };
-      });
+          .filter((player) => player.anz_spiele > 0)
+          .sort((a, b) => b.schulden - a.schulden),
+      }));
     }),
   ),
 );

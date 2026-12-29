@@ -44,6 +44,13 @@ export function getRedCardDisplay(roteKarte: number) {
   };
 }
 
+export function getTimePenaltyDisplay(zeitstrafe: number) {
+  return {
+    label: 'Zeitstrafe (10 Min.)',
+    subtitle: zeitstrafe === 1 ? 'Einmal pro Spiel' : undefined,
+  };
+}
+
 export type CardDisplayKind =
   | { type: 'NONE' }
   | { type: 'YELLOW_RED' }
